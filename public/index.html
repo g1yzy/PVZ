@@ -22,4 +22,40 @@ td.n,th.n{text-align:right}
 <h2>Most wawart</h2>
 <div id="wawart"></div>
 <h2>Highest Level</h2>
-<div
+<div id="level"></div>
+<hr style="border-color:#333;margin:20px 0">
+<small>Built with GitHub, Cloudflare Workers and D1.</small>
+</div>
+<script>
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = n => Number(n).toLocaleString("en-US");
+
+function ranked(players, key) {
+  return players
+    .map(p => ({ name: p.name, v: Number((p.stats || {})[key]) || 0 }))
+    .sort((a, b) => b.v - a.v)
+    .slice(0, 10);
+}
+function table(rows, label) {
+  return "<table><tr><th>#</th><th>Player</th><th class='n'>" + label + "</th></tr>" +
+    rows.map((r, i) => "<tr><td>" + (i + 1) + "</td><td>" + esc(r.name) + "</td><td class='n'>" + fmt(r.v) + "</td></tr>").join("") +
+    "</table>";
+}
+
+fetch("/api/roblox").then(r => r.json()).then(players => {
+  if (!Array.isArray(players) || !players.length) {
+    document.getElementById("top").innerHTML = "<small>No players yet.</small>";
+    return;
+  }
+  const w = ranked(players, "wawart");
+  const l = ranked(players, "Level");
+  document.getElementById("top").innerHTML =
+    "<div class='top'>💰 Richest: <b>" + esc(w[0].name) + "</b> (" + fmt(w[0].v) + " wawart)</div>" +
+    "<div class='top'>⭐ Highest level: <b>" + esc(l[0].name) + "</b> (Level " + fmt(l[0].v) + ")</div>";
+  document.getElementById("wawart").innerHTML = table(w, "wawart");
+  document.getElementById("level").innerHTML = table(l, "Level");
+}).catch(() => {
+  document.getElementById("top").innerHTML = "<small>Could not load players.</small>";
+});
+</script>
+</body></html>
