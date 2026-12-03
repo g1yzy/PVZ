@@ -59,4 +59,33 @@ export default {
         const b = await req.json();
         const uid = parseInt(b.userId); if (!uid) return json({ error: "Bad data" }, 400);
         const name = String(b.name || "?").slice(0, 40);
-        const stats = JSON.stringify(b.stats ||
+        const stats = JSON.stringify(b.stats || {}).slice(0, 2000);
+        await env.DB.prepare(
+          "INSERT INTO roblox_players (user_id,name,stats) VALUES (?,?,?) " +
+          "ON CONFLICT(user_id) DO UPDATE SET name=excluded.name, stats=excluded.stats, " +
+          "sessions=sessions+CASE WHEN last_seen < datetime('now','-30 minutes') THEN 1 ELSE 0 END, " +
+          "last_seen=CURRENT_TIMESTAMP"
+        ).bind(uid, name, stats).run();
+        return json({ ok: true });
+      }
+      if (pathname === "/api/roblox") {
+        const r = await env.DB.prepare("SELECT name,stats FROM roblox_players ORDER BY last_seen DESC LIMIT 50").all();
+        return json(r.results.map(p => {
+          let s = {};
+          try { s = JSON.parse(p.stats); } catch {}
+          return { name: p.name, stats: s };
+        }));
+      }
+      if (pathname === "/api/admin" || pathname === "/api/admin-roblox") {
+        if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return json({ error: "Forbidden" }, 403);
+        const q = pathname === "/api/admin"
+          ? "SELECT username,created_at,plays,best,last_played FROM users ORDER BY created_at DESC LIMIT 200"
+          : "SELECT name,stats,first_seen,last_seen,sessions FROM roblox_players ORDER BY last_seen DESC LIMIT 200";
+        return json((await env.DB.prepare(q).all()).results);
+      }
+      return json({ error: "Not found" }, 404);
+    } catch (e) {
+      return json({ error: "Server error" }, 500);
+    }
+  }
+};
