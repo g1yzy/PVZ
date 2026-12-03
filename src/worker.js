@@ -69,7 +69,7 @@ export default {
         return json({ ok: true });
       }
       if (pathname === "/api/roblox") {
-        const r = await env.DB.prepare("SELECT name,stats FROM roblox_players ORDER BY last_seen DESC LIMIT 50").all();
+        const r = await env.DB.prepare("SELECT name,stats FROM roblox_players ORDER BY last_seen DESC LIMIT 500").all();
         return json(r.results.map(p => {
           let s = {};
           try { s = JSON.parse(p.stats); } catch {}
