@@ -54,6 +54,21 @@ export default {
         const r = await env.DB.prepare("SELECT username,best FROM users WHERE plays>0 ORDER BY best DESC LIMIT 10").all();
         return json(r.results);
       }
+      if (req.method === "POST" && pathname === "/api/track") {
+        if (!env.GAME_KEY || req.headers.get("x-game-key") !== env.GAME_KEY) return json({ error: "Forbidden" }, 403);
+        const b = await req.json();
+        const uid = parseInt(b.userId); if (!uid) return json({ error: "Bad data" }, 400);
+        const name = String(b.name || "?").slice(0, 40);
+        const stats = JSON.stringify(b.stats || {}).slice(0, 2000);
+        const inc = b.event === "join" ? 1 : 0;
+        await env.DB.prepare("INSERT INTO roblox_players (user_id,name,sessions,stats,last_seen) VALUES (?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name, sessions=sessions+?, stats=excluded.stats, last_seen=CURRENT_TIMESTAMP").bind(uid, name, inc, stats, inc).run();
+        return json({ ok: true });
+      }
+      if (pathname === "/api/admin-roblox") {
+        if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return json({ error: "Forbidden" }, 403);
+        const r = await env.DB.prepare("SELECT user_id,name,first_seen,last_seen,sessions,stats FROM roblox_players ORDER BY last_seen DESC").all();
+        return json(r.results);
+      }
       if (pathname === "/api/admin") {
         if (!env.ADMIN_KEY || req.headers.get("x-admin-key") !== env.ADMIN_KEY) return json({ error: "Forbidden" }, 403);
         const r = await env.DB.prepare("SELECT id,username,created_at,plays,best,last_played FROM users ORDER BY created_at DESC").all();
