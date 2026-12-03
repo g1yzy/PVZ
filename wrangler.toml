@@ -10,4 +10,4 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "gamedb"
-database_id = "PASTE_YOUR_D1_ID_HERE"
+database_id = "66c841ed-633b-412d-b6c2-539fbf4bf636"
