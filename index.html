@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Drugs vs Addicts</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#10151a;color:#eee;display:flex;flex-direction:column;align-items:center;padding:12px}
+.box{background:#1b232b;padding:18px;border-radius:10px;max-width:560px;width:100%;box-sizing:border-box}
+input,button{padding:10px;border-radius:6px;border:0;margin:4px 0;font-size:15px}
+input{width:100%;box-sizing:border-box}button{background:#4caf50;color:#fff;cursor:pointer}
+button.alt{background:#37474f}canvas{background:#2e5a2e;border-radius:8px;max-width:100%;touch-action:manipulation}
+#err{color:#ff8a80;min-height:1.2em}.hide{display:none}
+</style></head><body>
+<h1>Drugs vs Addicts</h1>
+<div id="auth" class="box">
+  <h3>Sign up or log in</h3>
+  <input id="u" placeholder="Username"><input id="p" type="password" placeholder="Password (6+ chars)">
+  <button onclick="auth('login')">Log in</button> <button class="alt" onclick="auth('signup')">Sign up</button>
+  <div id="err"></div>
+</div>
+<div id="game" class="hide">
+  <div class="box"><span id="who"></span> | Best: <b id="best">0</b> | Plays: <b id="plays">0</b> |
+  Sun: <b id="sun">100</b> | Score: <b id="score">0</b>
+  <button class="alt" onclick="logout()">Log out</button></div><br>
+  <canvas id="c" width="560" height="300"></canvas>
+  <p>Tap a tile to place a Drug plant (50 sun). Stop the addicts from reaching the left side!</p>
+  <button id="again" class="hide" onclick="start()">Play again</button>
+  <div class="box"><b>Leaderboard</b><ol id="lb"></ol></div>
+</div>
+<script>
+let token=localStorage.getItem("tok"),G=null,raf=0;
+const $=id=>document.getElementById(id);
+async function api(path,body,method){
+  const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:body?JSON.stringify(body):undefined});
+  return {ok:r.ok,d:await r.json()};
+}
+async function auth(kind){
+  const {ok,d}=await api("/api/"+kind,{username:$("u").value.trim(),password:$("p").value});
+  if(!ok){$("err").textContent=d.error;return}
+  token=d.token;localStorage.setItem("tok",token);enter(d);
+}
+function enter(d){$("auth").classList.add("hide");$("game").classList.remove("hide");
+  $("who").textContent=d.username;$("best").textContent=d.best;$("plays").textContent=d.plays;board();start();}
+function logout(){localStorage.removeItem("tok");token=null;cancelAnimationFrame(raf);location.reload()}
+async function board(){const {d}=await api("/api/leaderboard");$("lb").innerHTML=d.map(r=>`<li>${r.username.replace(/[<>&]/g,"")}: ${r.best}</li>`).join("")}
+(async()=>{if(token){const {ok,d}=await api("/api/me");if(ok)enter(d);else localStorage.removeItem("tok")}})();
+
+const cv=$("c"),x=cv.getContext("2d"),W=560,CW=70,CH=60;
+function start(){G={plants:[],zs:[],bs:[],sun:100,score:0,t:0,over:false};$("again").classList.add("hide");cancelAnimationFrame(raf);loop()}
+cv.addEventListener("click",e=>{
+  if(!G||G.over)return;const r=cv.getBoundingClientRect();
+  const col=Math.floor((e.clientX-r.left)*W/r.width/CW),row=Math.floor((e.clientY-r.top)*300/r.height/CH);
+  if(G.sun>=50&&!G.plants.some(p=>p.r==row&&p.c==col)){G.plants.push({r:row,c:col,cd:0,hp:100});G.sun-=50}
+});
+function update(){
+  G.t++;if(G.t%180==0)G.sun+=25;
+  if(G.t%Math.max(50,150-G.score*3)==0)G.zs.push({r:Math.floor(Math.random()*5),x:W,hp:5});
+  for(const p of G.plants){p.cd--;
+    if(p.cd<=0&&G.zs.some(z=>z.r==p.r&&z.x>p.c*CW)){G.bs.push({r:p.r,x:p.c*CW+50});p.cd=50}}
+  for(const b of G.bs){b.x+=5;
+    const z=G.zs.find(z=>z.r==b.r&&Math.abs(z.x-b.x)<15);
+    if(z){z.hp--;b.dead=true;if(z.hp<=0){z.dead=true;G.score++}}}
+  for(const z of G.zs){const p=G.plants.find(p=>p.r==z.r&&z.x<(p.c+1)*CW&&z.x>p.c*CW);
+    if(p)p.hp-=.6;else z.x-=.35+G.score*.006;
+    if(z.x<0)G.over=true}
+  G.plants=G.plants.filter(p=>p.hp>0);G.zs=G.zs.filter(z=>!z.dead);G.bs=G.bs.filter(b=>!b.dead&&b.x<W);
+  $("sun").textContent=G.sun;$("score").textContent=G.score;
+}
+function draw(){
+  x.clearRect(0,0,W,300);
+  for(let r=0;r<5;r++)for(let c=0;c<8;c++){x.fillStyle=(r+c)%2?"#3a6b3a":"#33612f";x.fillRect(c*CW,r*CH,CW,CH)}
+  x.font="34px serif";x.textBaseline="middle";x.textAlign="center";
+  for(const p of G.plants)x.fillText("💊",p.c*CW+35,p.r*CH+30);
+  for(const z of G.zs)x.fillText("🧟",z.x,z.r*CH+30);
+  x.fillStyle="#fff";for(const b of G.bs){x.beginPath();x.arc(b.x,b.r*CH+30,5,0,7);x.fill()}
+}
+async function loop(){
+  update();draw();
+  if(G.over){x.fillStyle="#000a";x.fillRect(0,0,W,300);x.fillStyle="#fff";x.font="30px sans-serif";
+    x.fillText("Game over! Score: "+G.score,W/2,150);$("again").classList.remove("hide");
+    const {ok,d}=await api("/api/save",{score:G.score});
+    if(ok){$("best").textContent=d.best;$("plays").textContent=d.plays;board()}return}
+  raf=requestAnimationFrame(loop);
+}
+</script></body></html>

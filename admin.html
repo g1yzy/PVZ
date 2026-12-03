@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin</title>
+<style>body{font-family:system-ui;background:#10151a;color:#eee;max-width:800px;margin:20px auto;padding:0 12px}
+input,button{padding:8px;border-radius:6px;border:0}table{width:100%;border-collapse:collapse;margin-top:14px}
+td,th{padding:6px;border-bottom:1px solid #333;text-align:left;font-size:14px}</style>
+<h2>Admin: Players</h2>
+<input id="k" type="password" placeholder="Admin key"> <button onclick="load()">Load</button>
+<p id="m"></p><table id="t"></table>
+<script>
+async function load(){
+  const r=await fetch("/api/admin",{headers:{"x-admin-key":document.getElementById("k").value}});
+  if(!r.ok){m.textContent="Wrong key";return}
+  const d=await r.json();m.textContent=d.length+" players";
+  t.innerHTML="<tr><th>Username</th><th>Joined</th><th>Plays</th><th>Best</th><th>Last played</th></tr>"+
+  d.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.created_at}</td><td>${u.plays}</td><td>${u.best}</td><td>${u.last_played||"-"}</td></tr>`).join("");
+}
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+</script>
