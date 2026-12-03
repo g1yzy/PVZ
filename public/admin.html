@@ -5,14 +5,23 @@ input,button{padding:8px;border-radius:6px;border:0}table{width:100%;border-coll
 td,th{padding:6px;border-bottom:1px solid #333;text-align:left;font-size:14px}</style>
 <h2>Admin: Players</h2>
 <input id="k" type="password" placeholder="Admin key"> <button onclick="load()">Load</button>
-<p id="m"></p><table id="t"></table>
+<p id="m"></p><table id="t"></table><h3>Roblox players</h3><table id="r"></table>
 <script>
 async function load(){
+  loadR();
   const r=await fetch("/api/admin",{headers:{"x-admin-key":document.getElementById("k").value}});
   if(!r.ok){m.textContent="Wrong key";return}
-  const d=await r.json();m.textContent=d.length+" players";
+  const d=await r.json();m.textContent=d.length+" web players";
   t.innerHTML="<tr><th>Username</th><th>Joined</th><th>Plays</th><th>Best</th><th>Last played</th></tr>"+
   d.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.created_at}</td><td>${u.plays}</td><td>${u.best}</td><td>${u.last_played||"-"}</td></tr>`).join("");
+}
+async function loadR(){
+  const r=await fetch("/api/admin-roblox",{headers:{"x-admin-key":document.getElementById("k").value}});
+  if(!r.ok)return;const d=await r.json();
+  d.forEach(u=>{try{u.s=JSON.parse(u.stats)}catch{u.s={}}});
+  const keys=[...new Set(d.flatMap(u=>Object.keys(u.s)))];
+  document.getElementById("r").innerHTML="<tr><th>Name</th><th>First seen</th><th>Last seen</th><th>Sessions</th>"+keys.map(k=>"<th>"+esc(k)+"</th>").join("")+"</tr>"+
+  d.map(u=>"<tr><td>"+esc(u.name)+"</td><td>"+u.first_seen+"</td><td>"+(u.last_seen||"-")+"</td><td>"+u.sessions+"</td>"+keys.map(k=>"<td>"+esc(String(u.s[k]??"-"))+"</td>").join("")+"</tr>").join("");
 }
 const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 </script>
