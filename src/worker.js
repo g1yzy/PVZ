@@ -18,6 +18,39 @@ export default {
     const { pathname } = new URL(req.url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     try {
+      // ===== public leaderboard for the homepage =====
+      if (req.method === "GET" && pathname === "/api/roblox") {
+        const { results } = await env.DB.prepare("SELECT name, stats FROM roblox_players").all();
+        return json(results.map(r => {
+          const s = JSON.parse(r.stats || "{}");
+          return { name: r.name, stats: { wawart: s.wawart, Level: s.Level } };
+        }));
+      }
+
+      // ===== Roblox game server (checked with GAME_KEY, not a login) =====
+      if (pathname === "/api/load" || pathname === "/api/track") {
+        if (!env.GAME_KEY || req.headers.get("x-game-key") !== env.GAME_KEY) return json({ error: "Bad game key" }, 401);
+
+        if (req.method === "GET" && pathname === "/api/load") {
+          const ids = (new URL(req.url).searchParams.get("ids") || "").split(",").map(Number).filter(Number.isSafeInteger).filter(n => n > 0).slice(0, 100);
+          const out = {};
+          if (ids.length) {
+            const { results } = await env.DB.prepare(`SELECT user_id, stats FROM roblox_players WHERE user_id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+            for (const r of results) out[r.user_id] = JSON.parse(r.stats || "{}");
+          }
+          return json(out);
+        }
+
+        if (req.method === "POST" && pathname === "/api/track") {
+          const { userId, name, stats } = await req.json();
+          if (!Number.isSafeInteger(userId) || typeof name !== "string" || !stats || typeof stats !== "object")
+            return json({ error: "Bad data" }, 400);
+          await env.DB.prepare("INSERT INTO roblox_players (user_id,name,first_seen,last_seen,sessions,stats) VALUES (?,?,datetime('now'),datetime('now'),0,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name, last_seen=excluded.last_seen, stats=excluded.stats")
+            .bind(userId, name, JSON.stringify(stats)).run();
+          return json({ ok: true });
+        }
+      }
+
       if (req.method === "POST" && (pathname === "/api/signup" || pathname === "/api/login")) {
         const { username, password } = await req.json();
         if (!username || !password || username.length < 3 || username.length > 20 || password.length < 6)
@@ -34,4 +67,28 @@ export default {
           user = await env.DB.prepare("SELECT * FROM users WHERE username=?").bind(username).first();
           if (!user || (await hashPw(password, user.salt)) !== user.hash) return json({ error: "Wrong username or password" }, 401);
         }
-        const token
+        const token = rand(32);
+        await env.DB.prepare("INSERT INTO sessions (token,user_id) VALUES (?,?)").bind(token, user.id).run();
+        return json({ token, username: user.username });
+      }
+
+      const me = await authUser(req, env);
+      if (!me) return json({ error: "Not logged in" }, 401);
+
+      if (req.method === "GET" && pathname === "/api/me") {
+        return json({ username: me.username });
+      }
+
+      if (req.method === "POST" && pathname === "/api/logout") {
+        const t = (req.headers.get("authorization") || "").replace("Bearer ", "");
+        await env.DB.prepare("DELETE FROM sessions WHERE token=?").bind(t).run();
+        return json({ ok: true });
+      }
+
+      return json({ error: "Not found" }, 404);
+    } catch (e) {
+      console.error(e);
+      return json({ error: "Server error" }, 500);
+    }
+  }
+};
