@@ -1,27 +1,81 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Admin</title>
-<style>body{font-family:system-ui;background:#10151a;color:#eee;max-width:800px;margin:20px auto;padding:0 12px}
-input,button{padding:8px;border-radius:6px;border:0}table{width:100%;border-collapse:collapse;margin-top:14px}
-td,th{padding:6px;border-bottom:1px solid #333;text-align:left;font-size:14px}</style>
+<style>body{font-family:system-ui;background:#10151a;color:#eee;max-width:1000px;margin:20px auto;padding:0 12px}
+input,button{padding:8px;border-radius:6px;border:0}button{cursor:pointer}table{width:100%;border-collapse:collapse;margin-top:14px}
+td,th{padding:6px;border-bottom:1px solid #333;text-align:left;font-size:14px}
+.edit{background:#1b232b;border-radius:10px;padding:14px;margin-top:14px}.edit h3{margin:0 0 4px}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0}.row label{width:130px;color:#9ab;font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.row input{flex:1;min-width:0}.row input.changed{outline:2px solid #e53935}.note{color:#9ab;font-size:13px}
+.save{background:#e53935;color:#fff;font-weight:700}.cancel{background:#333;color:#eee}</style>
 <h2>Admin: Players</h2>
 <input id="k" type="password" placeholder="Admin key"> <button onclick="load()">Load</button>
-<p id="m"></p><table id="t"></table><h3>Roblox players</h3><table id="r"></table>
+<p id="m"></p><table id="t"></table>
+<h3>Roblox players</h3><div id="editor"></div><table id="r"></table>
 <script>
+const KEY = () => document.getElementById("k").value;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let players = [];
+
 async function load(){
   loadR();
-  const r=await fetch("/api/admin",{headers:{"x-admin-key":document.getElementById("k").value}});
+  const r = await fetch("/api/admin", {headers:{"x-admin-key":KEY()}});
   if(!r.ok){m.textContent="Wrong key";return}
-  const d=await r.json();m.textContent=d.length+" web players";
-  t.innerHTML="<tr><th>Username</th><th>Joined</th><th>Plays</th><th>Best</th><th>Last played</th></tr>"+
-  d.map(u=>`<tr><td>${esc(u.username)}</td><td>${u.created_at}</td><td>${u.plays}</td><td>${u.best}</td><td>${u.last_played||"-"}</td></tr>`).join("");
+  const d = await r.json(); m.textContent = d.length + " web players";
+  t.innerHTML = "<tr><th>Username</th><th>Joined</th><th>Plays</th><th>Best</th><th>Last played</th></tr>" +
+    d.map(u => `<tr><td>${esc(u.username)}</td><td>${u.created_at}</td><td>${u.plays}</td><td>${u.best}</td><td>${u.last_played||"-"}</td></tr>`).join("");
 }
+
 async function loadR(){
-  const r=await fetch("/api/admin-roblox",{headers:{"x-admin-key":document.getElementById("k").value}});
-  if(!r.ok)return;const d=await r.json();
-  d.forEach(u=>{try{u.s=JSON.parse(u.stats)}catch{u.s={}}});
-  const keys=[...new Set(d.flatMap(u=>Object.keys(u.s)))];
-  document.getElementById("r").innerHTML="<tr><th>Name</th><th>First seen</th><th>Last seen</th><th>Sessions</th>"+keys.map(k=>"<th>"+esc(k)+"</th>").join("")+"</tr>"+
-  d.map(u=>"<tr><td>"+esc(u.name)+"</td><td>"+u.first_seen+"</td><td>"+(u.last_seen||"-")+"</td><td>"+u.sessions+"</td>"+keys.map(k=>"<td>"+esc(String(u.s[k]??"-"))+"</td>").join("")+"</tr>").join("");
+  const r = await fetch("/api/admin-roblox", {headers:{"x-admin-key":KEY()}});
+  if(!r.ok) return; players = await r.json();
+  players.forEach(u => { try { u.s = JSON.parse(u.stats); } catch { u.s = {}; } if (!u.s || typeof u.s !== "object" || Array.isArray(u.s)) u.s = {}; });
+  const keys = [...new Set(players.flatMap(u => Object.keys(u.s)))].filter(k => k !== "loadout");
+  const tbl = document.getElementById("r");
+  tbl.innerHTML = "<tr><th></th><th>Name</th><th>Last seen</th>" + keys.map(k => "<th>" + esc(k) + "</th>").join("") + "</tr>" +
+    players.map((u, i) => "<tr><td><button onclick='edit(" + i + ")'>Edit</button></td><td>" + esc(u.name) + "</td><td>" + (u.last_seen || "-") + "</td>" +
+      keys.map(k => "<td>" + esc(String(u.s[k] ?? "-")) + "</td>").join("") + "</tr>").join("");
 }
-const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function edit(i){
+  const u = players[i], box = document.getElementById("editor");
+  box.innerHTML = ""; const wrap = document.createElement("div"); wrap.className = "edit";
+  const h = document.createElement("h3"); h.textContent = "Editing " + u.name; wrap.appendChild(h);
+  const note = document.createElement("div"); note.className = "note";
+  note.textContent = "Slots: gun, sword, gear1, gear2, shovel. Also style, fruit, Level, wawart, php. Only changed (red outlined) fields are sent. The player must be in the game to receive it.";
+  wrap.appendChild(note);
+  const inputs = [];
+  const addRow = (key, val, isNew) => {
+    const row = document.createElement("div"); row.className = "row";
+    const lab = document.createElement(isNew ? "input" : "label"); if (isNew) lab.placeholder = "new key"; else lab.textContent = key;
+    const inp = document.createElement("input"); inp.value = val === undefined ? "" : String(val);
+    inp.oninput = () => inp.classList.toggle("changed", inp.value !== (val === undefined ? "" : String(val)));
+    row.append(lab, inp); wrap.appendChild(row);
+    inputs.push({ key, orig: val, inp, lab, isNew });
+  };
+  for (const [k, v] of Object.entries(u.s)) if (k !== "loadout" && typeof v !== "object") addRow(k, v, false);
+  addRow("", undefined, true);
+  const msg = document.createElement("p"); msg.className = "note";
+  const save = document.createElement("button"); save.className = "save"; save.textContent = "Save";
+  const cancel = document.createElement("button"); cancel.className = "cancel"; cancel.textContent = "Cancel"; cancel.onclick = () => box.innerHTML = "";
+  save.onclick = async () => {
+    const set = {};
+    for (const x of inputs) {
+      const key = x.isNew ? x.lab.value.trim() : x.key;
+      const raw = x.inp.value;
+      if (!key || raw === (x.orig === undefined ? "" : String(x.orig))) continue;
+      const wantsNumber = x.isNew ? raw.trim() !== "" && !isNaN(Number(raw)) : typeof x.orig === "number";
+      if (typeof x.orig === "boolean") set[key] = raw.trim().toLowerCase() === "true";
+      else if (wantsNumber) { const n = Number(raw); if (!Number.isFinite(n)) { msg.textContent = key + " must be a number"; return; } set[key] = n; }
+      else set[key] = raw;
+    }
+    if (!Object.keys(set).length) { msg.textContent = "Nothing changed."; return; }
+    const r = await fetch("/api/admin-roblox-edit", { method: "POST", headers: { "x-admin-key": KEY(), "content-type": "application/json" }, body: JSON.stringify({ userId: u.user_id, set }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = "Failed: " + (d.error || r.status); return; }
+    msg.textContent = "Saved. The game applies it within ~20 seconds.";
+    loadR();
+  };
+  const btns = document.createElement("div"); btns.className = "row"; btns.append(save, cancel);
+  wrap.append(btns, msg); box.appendChild(wrap); box.scrollIntoView({ behavior: "smooth" });
+}
 </script>
