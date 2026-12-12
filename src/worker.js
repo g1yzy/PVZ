@@ -26,8 +26,29 @@ export default {
           const { results } = await env.DB.prepare("SELECT username, created_at, plays, best, last_played FROM users ORDER BY id DESC LIMIT 500").all();
           return json(results);
         }
-        const { results } = await env.DB.prepare("SELECT name, first_seen, last_seen, sessions, stats FROM roblox_players ORDER BY last_seen DESC LIMIT 500").all();
+        const { results } = await env.DB.prepare("SELECT user_id, name, first_seen, last_seen, sessions, stats FROM roblox_players ORDER BY last_seen DESC LIMIT 500").all();
         return json(results);
+      }
+
+      // ===== admin edit: changes only the keys sent, keeps the rest of the player's stats =====
+      if (req.method === "POST" && pathname === "/api/admin-roblox-edit") {
+        const sent = req.headers.get("x-admin-key") || "";
+        if (!env.ADMIN_KEY || sent.length !== env.ADMIN_KEY.length || sent !== env.ADMIN_KEY) return json({ error: "Wrong key" }, 401);
+        const { userId, set } = await req.json();
+        if (!Number.isSafeInteger(userId) || !set || typeof set !== "object" || Array.isArray(set)) return json({ error: "Bad data" }, 400);
+        const row = await env.DB.prepare("SELECT stats FROM roblox_players WHERE user_id=?").bind(userId).first();
+        if (!row) return json({ error: "Player not found" }, 404);
+        let stats = {};
+        try { stats = JSON.parse(row.stats || "{}"); } catch {}
+        if (Array.isArray(stats) || typeof stats !== "object" || !stats) stats = {};
+        for (const [k, v] of Object.entries(set)) {
+          if (k.length === 0 || k.length > 50) return json({ error: "Bad key: " + k }, 400);
+          if (!(typeof v === "number" && Number.isFinite(v)) && typeof v !== "string" && typeof v !== "boolean") return json({ error: "Bad value for " + k }, 400);
+          if (typeof v === "string" && v.length > 100) return json({ error: "Value too long for " + k }, 400);
+          stats[k] = v;
+        }
+        await env.DB.prepare("UPDATE roblox_players SET stats=? WHERE user_id=?").bind(JSON.stringify(stats), userId).run();
+        return json({ ok: true, stats });
       }
 
       // ===== public leaderboard for the homepage =====
