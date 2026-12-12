@@ -18,6 +18,18 @@ export default {
     const { pathname } = new URL(req.url);
     if (!pathname.startsWith("/api/")) return env.ASSETS.fetch(req);
     try {
+      // ===== admin page (/admin): checked with the ADMIN_KEY secret =====
+      if (req.method === "GET" && (pathname === "/api/admin" || pathname === "/api/admin-roblox")) {
+        const sent = req.headers.get("x-admin-key") || "";
+        if (!env.ADMIN_KEY || sent.length !== env.ADMIN_KEY.length || sent !== env.ADMIN_KEY) return json({ error: "Wrong key" }, 401);
+        if (pathname === "/api/admin") {
+          const { results } = await env.DB.prepare("SELECT username, created_at, plays, best, last_played FROM users ORDER BY id DESC LIMIT 500").all();
+          return json(results);
+        }
+        const { results } = await env.DB.prepare("SELECT name, first_seen, last_seen, sessions, stats FROM roblox_players ORDER BY last_seen DESC LIMIT 500").all();
+        return json(results);
+      }
+
       // ===== public leaderboard for the homepage =====
       if (req.method === "GET" && pathname === "/api/roblox") {
         const { results } = await env.DB.prepare("SELECT name, stats FROM roblox_players").all();
